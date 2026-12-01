@@ -5,13 +5,21 @@ import { getCategoryByHandle, listCategories } from "@lib/data/categories"
 import { listRegions } from "@lib/data/regions"
 import { StoreRegion } from "@medusajs/types"
 import CategoryTemplate from "@modules/categories/templates"
-import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
+import {
+  parseFilterSearchParams,
+  SortOptions,
+} from "@lib/util/product-filters"
 
 type Props = {
   params: Promise<{ category: string[]; countryCode: string }>
   searchParams: Promise<{
     sortBy?: SortOptions
     page?: string
+    color?: string
+    size?: string
+    minPrice?: string
+    maxPrice?: string
+    q?: string
   }>
 }
 
@@ -120,11 +128,16 @@ export default async function CategoryPage(props: Props) {
   const searchParams = await props.searchParams
   const params = await props.params
   const { sortBy, page } = searchParams
+  const filters = parseFilterSearchParams(searchParams)
 
-  let productCategory = await getCategoryByHandle(params.category).catch(() => null)
+  const [fetchedCategory, allCats] = await Promise.all([
+    getCategoryByHandle(params.category).catch(() => null),
+    listCategories().catch(() => []),
+  ])
+
+  let productCategory = fetchedCategory
 
   if (!productCategory) {
-    const allCats = await listCategories().catch(() => [])
     const targetSlug = (params.category?.[params.category.length - 1] || "").toLowerCase()
     productCategory =
       allCats?.find(
@@ -139,11 +152,17 @@ export default async function CategoryPage(props: Props) {
     redirect(`/${params.countryCode || "tr"}/store`)
   }
 
+  const topCategories = (allCats || [])
+    .filter((c: any) => !c.parent_category_id && c.handle)
+    .map((c: any) => ({ id: c.id, name: c.name, handle: c.handle }))
+
   return (
     <CategoryTemplate
       category={productCategory}
+      allCategories={topCategories}
       sortBy={sortBy}
       page={page}
+      filters={filters}
       countryCode={params.countryCode || "tr"}
     />
   )

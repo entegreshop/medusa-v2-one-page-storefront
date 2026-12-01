@@ -1,7 +1,10 @@
 import { listProductsWithSort } from "@lib/data/products"
 import { getRegion } from "@lib/data/regions"
-import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
+import { ProductFilterParams, SortOptions } from "@lib/util/product-filters"
 import InfiniteProducts from "@modules/store/components/infinite-products"
+import CatalogFilterLayout, {
+  CategoryLinkItem,
+} from "@modules/store/components/catalog-filter-bar"
 
 type PaginatedProductsParams = {
   limit: number
@@ -18,6 +21,8 @@ export default async function PaginatedProducts({
   categoryId,
   productsIds,
   countryCode,
+  filters,
+  layoutProps,
 }: {
   sortBy?: SortOptions
   page: number
@@ -25,6 +30,14 @@ export default async function PaginatedProducts({
   categoryId?: string | string[]
   productsIds?: string[]
   countryCode: string
+  filters?: ProductFilterParams
+  layoutProps?: {
+    title: string
+    description?: string | null
+    breadcrumbs?: Array<{ label: string; href?: string }>
+    categories?: CategoryLinkItem[]
+    activeCategoryHandle?: string
+  }
 }) {
   const queryParams: PaginatedProductsParams = {
     limit: 12,
@@ -35,15 +48,13 @@ export default async function PaginatedProducts({
   }
 
   if (categoryId) {
-    queryParams["category_id"] = Array.isArray(categoryId) ? categoryId : [categoryId]
+    queryParams["category_id"] = Array.isArray(categoryId)
+      ? categoryId
+      : [categoryId]
   }
 
   if (productsIds) {
     queryParams["id"] = productsIds
-  }
-
-  if (sortBy === "created_at") {
-    queryParams["order"] = "created_at"
   }
 
   const region = await getRegion(countryCode)
@@ -52,17 +63,20 @@ export default async function PaginatedProducts({
     return null
   }
 
-  // Load the first page of products on the server
-  let {
+  const effectiveSort: SortOptions = sortBy || "created_at"
+
+  const {
     response: { products, count },
+    facets,
   } = await listProductsWithSort({
-    page: 1,
+    page: Math.max(page || 1, 1),
     queryParams,
-    sortBy,
+    sortBy: effectiveSort,
+    filters,
     countryCode,
   })
 
-  return (
+  const grid = (
     <InfiniteProducts
       initialProducts={products}
       count={count}
@@ -71,7 +85,28 @@ export default async function PaginatedProducts({
       categoryId={categoryId}
       collectionId={collectionId}
       productsIds={productsIds}
-      sortBy={sortBy}
+      sortBy={effectiveSort}
+      filters={filters}
     />
+  )
+
+  if (!layoutProps) {
+    return grid
+  }
+
+  return (
+    <CatalogFilterLayout
+      title={layoutProps.title}
+      description={layoutProps.description}
+      breadcrumbs={layoutProps.breadcrumbs}
+      categories={layoutProps.categories}
+      activeCategoryHandle={layoutProps.activeCategoryHandle}
+      facets={facets}
+      totalCount={count}
+      sortBy={effectiveSort}
+      filters={filters}
+    >
+      {grid}
+    </CatalogFilterLayout>
   )
 }

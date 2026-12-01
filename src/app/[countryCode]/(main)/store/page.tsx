@@ -1,6 +1,10 @@
 import { Metadata } from "next"
 
-import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
+import { listCategories } from "@lib/data/categories"
+import {
+  parseFilterSearchParams,
+  SortOptions,
+} from "@lib/util/product-filters"
 import StoreTemplate from "@modules/store/templates"
 
 export const metadata: Metadata = {
@@ -45,6 +49,11 @@ type Params = {
   searchParams: Promise<{
     sortBy?: SortOptions
     page?: string
+    color?: string
+    size?: string
+    minPrice?: string
+    maxPrice?: string
+    q?: string
   }>
   params: Promise<{
     countryCode: string
@@ -52,14 +61,21 @@ type Params = {
 }
 
 export default async function StorePage(props: Params) {
-  const params = await props.params;
-  const searchParams = await props.searchParams;
+  const params = await props.params
+  const searchParams = await props.searchParams
   const { sortBy, page } = searchParams
+  const filters = parseFilterSearchParams(searchParams)
+  const allCats = await listCategories().catch(() => [])
+  const topCategories = (allCats || [])
+    .filter((c: any) => !c.parent_category_id && c.handle)
+    .map((c: any) => ({ id: c.id, name: c.name, handle: c.handle }))
 
   return (
     <StoreTemplate
       sortBy={sortBy}
       page={page}
+      filters={filters}
+      allCategories={topCategories}
       countryCode={params.countryCode}
     />
   )

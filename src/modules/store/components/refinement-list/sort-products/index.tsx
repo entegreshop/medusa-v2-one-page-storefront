@@ -1,29 +1,15 @@
 "use client"
 
 import FilterRadioGroup from "@modules/common/components/filter-radio-group"
+import { SORT_OPTIONS_LIST, SortOptions } from "@lib/util/product-filters"
 
-export type SortOptions = "price_asc" | "price_desc" | "created_at"
+export type { SortOptions }
 
 type SortProductsProps = {
   sortBy: SortOptions
   setQueryParams: (name: string, value: SortOptions) => void
   "data-testid"?: string
 }
-
-const sortOptions = [
-  {
-    value: "created_at",
-    label: "Latest Arrivals",
-  },
-  {
-    value: "price_asc",
-    label: "Price: Low -> High",
-  },
-  {
-    value: "price_desc",
-    label: "Price: High -> Low",
-  },
-]
 
 const SortProducts = ({
   "data-testid": dataTestId,
@@ -36,8 +22,8 @@ const SortProducts = ({
 
   return (
     <FilterRadioGroup
-      title="Sort by"
-      items={sortOptions}
+      title="Sırala"
+      items={SORT_OPTIONS_LIST.map((o) => ({ value: o.value, label: o.label }))}
       value={sortBy}
       handleChange={handleChange}
       data-testid={dataTestId}

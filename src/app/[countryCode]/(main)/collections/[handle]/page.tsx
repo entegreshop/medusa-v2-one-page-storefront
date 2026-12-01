@@ -2,16 +2,25 @@ import { Metadata } from "next"
 import { notFound } from "next/navigation"
 
 import { getCollectionByHandle, listCollections } from "@lib/data/collections"
+import { listCategories } from "@lib/data/categories"
 import { listRegions } from "@lib/data/regions"
 import { StoreCollection, StoreRegion } from "@medusajs/types"
 import CollectionTemplate from "@modules/collections/templates"
-import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
+import {
+  parseFilterSearchParams,
+  SortOptions,
+} from "@lib/util/product-filters"
 
 type Props = {
   params: Promise<{ handle: string; countryCode: string }>
   searchParams: Promise<{
     page?: string
     sortBy?: SortOptions
+    color?: string
+    size?: string
+    minPrice?: string
+    maxPrice?: string
+    q?: string
   }>
 }
 
@@ -63,8 +72,8 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   }
 
   const metadata = {
-    title: `${collection.title} | Medusa Store`,
-    description: `${collection.title} collection`,
+    title: `${collection.title} | Çizgi Butik`,
+    description: `${collection.title} koleksiyonu - Çizgi Butik`,
   } as Metadata
 
   return metadata
@@ -74,20 +83,30 @@ export default async function CollectionPage(props: Props) {
   const searchParams = await props.searchParams
   const params = await props.params
   const { sortBy, page } = searchParams
+  const filters = parseFilterSearchParams(searchParams)
 
-  const collection = await getCollectionByHandle(params.handle).then(
-    (collection: StoreCollection) => collection
-  )
+  const [collection, allCats] = await Promise.all([
+    getCollectionByHandle(params.handle).then(
+      (col: StoreCollection) => col
+    ),
+    listCategories().catch(() => []),
+  ])
 
   if (!collection) {
     notFound()
   }
 
+  const topCategories = (allCats || [])
+    .filter((c: any) => !c.parent_category_id && c.handle)
+    .map((c: any) => ({ id: c.id, name: c.name, handle: c.handle }))
+
   return (
     <CollectionTemplate
       collection={collection}
+      allCategories={topCategories}
       page={page}
       sortBy={sortBy}
+      filters={filters}
       countryCode={params.countryCode}
     />
   )

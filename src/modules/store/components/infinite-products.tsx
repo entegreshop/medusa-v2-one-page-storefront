@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { HttpTypes } from "@medusajs/types"
 import ProductPreview from "@modules/products/components/product-preview"
 import { listProductsWithSort } from "@lib/data/products"
+import { ProductFilterParams, SortOptions } from "@lib/util/product-filters"
 import Spinner from "@modules/common/icons/spinner"
 
 type InfiniteProductsProps = {
@@ -11,10 +12,11 @@ type InfiniteProductsProps = {
   count: number
   region: HttpTypes.StoreRegion
   countryCode: string
-  categoryId?: string
+  categoryId?: string | string[]
   collectionId?: string
   productsIds?: string[]
-  sortBy?: any
+  sortBy?: SortOptions
+  filters?: ProductFilterParams
   className?: string
 }
 
@@ -27,7 +29,8 @@ export default function InfiniteProducts({
   collectionId,
   productsIds,
   sortBy,
-  className = "grid grid-cols-2 w-full small:grid-cols-3 medium:grid-cols-4 gap-x-6 gap-y-8",
+  filters,
+  className = "grid grid-cols-2 w-full small:grid-cols-3 medium:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-6 sm:gap-y-8",
 }: InfiniteProductsProps) {
   const [products, setProducts] = useState<HttpTypes.StoreProduct[]>(initialProducts)
   const [page, setPage] = useState<number>(1)
@@ -36,17 +39,19 @@ export default function InfiniteProducts({
   const limit = 12
   const totalPages = Math.ceil(count / limit)
   const [hasMore, setHasMore] = useState<boolean>(totalPages > 1)
+  const filterKey = JSON.stringify(filters || {})
+  const categoryKey = Array.isArray(categoryId) ? categoryId.join(",") : categoryId || ""
 
   const observerRef = useRef<HTMLDivElement>(null)
 
-  // Reset state when server-side props change (e.g. user toggles sorting, searchParams, or switches category tabs)
+  // Reset state when server-side props change (e.g. user toggles sorting, filters, or switches category tabs)
   useEffect(() => {
     setProducts(initialProducts)
     setPage(1)
     const newTotalPages = Math.ceil(count / limit)
     setHasMore(newTotalPages > 1)
     setIsLoading(false)
-  }, [initialProducts, count, categoryId, collectionId, sortBy])
+  }, [initialProducts, count, categoryKey, collectionId, sortBy, filterKey])
 
   useEffect(() => {
     if (!hasMore || isLoading) return
@@ -62,7 +67,9 @@ export default function InfiniteProducts({
               limit,
             }
             if (categoryId) {
-              queryParams["category_id"] = [categoryId]
+              queryParams["category_id"] = Array.isArray(categoryId)
+                ? categoryId
+                : [categoryId]
             }
             if (collectionId) {
               queryParams["collection_id"] = [collectionId]
@@ -75,12 +82,12 @@ export default function InfiniteProducts({
               page: nextPage,
               queryParams,
               sortBy,
+              filters,
               countryCode,
             })
 
             if (res && res.response && res.response.products.length > 0) {
               setProducts((prev) => {
-                // Deduplicate products just in case
                 const existingIds = new Set(prev.map(p => p.id))
                 const newProducts = res.response.products.filter(p => !existingIds.has(p.id))
                 return [...prev, ...newProducts]
@@ -112,7 +119,7 @@ export default function InfiniteProducts({
         observer.unobserve(currentObserverRef)
       }
     }
-  }, [page, hasMore, isLoading, categoryId, collectionId, productsIds, sortBy, countryCode, count, products.length])
+  }, [page, hasMore, isLoading, categoryKey, collectionId, productsIds, sortBy, filterKey, countryCode, count, products.length])
 
   return (
     <div className="flex flex-col items-center w-full">
