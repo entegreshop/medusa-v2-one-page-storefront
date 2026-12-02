@@ -23,6 +23,11 @@ const fullCatalogPoolCache = new Map<
   { products: HttpTypes.StoreProduct[]; expiresAt: number }
 >()
 
+const inFlightPoolPromises = new Map<
+  string,
+  Promise<HttpTypes.StoreProduct[]>
+>()
+
 export const listProducts = async ({
   pageParam = 1,
   queryParams,
@@ -81,7 +86,7 @@ export const listProducts = async ({
 
   const next = {
     ...(await getCacheOptions("products")),
-    revalidate: 60,
+    revalidate: 120,
   }
 
   return sdk.client
@@ -106,7 +111,7 @@ export const listProducts = async ({
         bulkProductsCache.set(cacheKey, {
           products,
           count,
-          expiresAt: Date.now() + 60 * 1000,
+          expiresAt: Date.now() + 120 * 1000,
         })
       }
 
@@ -144,47 +149,56 @@ export async function fetchProductPoolForListing({
     return cachedPool.products
   }
 
-  const headers = {
-    ...(await getAuthHeaders()),
-  }
-  const next = {
-    ...(await getCacheOptions("products")),
-    revalidate: 60,
+  const existingInFlight = inFlightPoolPromises.get(poolKey)
+  if (existingInFlight) {
+    return existingInFlight
   }
 
-  const batchSize = 100
-  const firstBatch = await sdk.client.fetch<{
-    products: HttpTypes.StoreProduct[]
-    count: number
-  }>(`/store/products`, {
-    method: "GET",
-    query: {
-      ...cleanQuery,
-      limit: batchSize,
-      offset: 0,
-      region_id: region.id,
-      fields:
-        "*variants.calculated_price,+variants.inventory_quantity,*variants.options,*options,*variants.images,*images,+metadata,+tags,*categories",
-    },
-    headers,
-    next,
-  })
+  const fetchTask = (async (): Promise<HttpTypes.StoreProduct[]> => {
+    try {
+      const headers = {
+        ...(await getAuthHeaders()),
+      }
+      const next = {
+        ...(await getCacheOptions("products")),
+        revalidate: 300,
+      }
 
-  const allProducts: HttpTypes.StoreProduct[] = [...(firstBatch.products || [])]
-  const totalCount = Math.min(firstBatch.count || allProducts.length, 2000)
+      // Lightweight field projection to keep PostgreSQL & Medusa response fast (<300ms)
+      const lightFields =
+        "*variants.calculated_price,*options,*images,*categories"
+      const batchSize = 100
 
-  if (totalCount > batchSize) {
-    const offsets: number[] = []
-    for (let off = batchSize; off < totalCount; off += batchSize) {
-      offsets.push(off)
-    }
+      const firstBatch = await sdk.client.fetch<{
+        products: HttpTypes.StoreProduct[]
+        count: number
+      }>(`/store/products`, {
+        method: "GET",
+        query: {
+          ...cleanQuery,
+          limit: batchSize,
+          offset: 0,
+          region_id: region.id,
+          fields: lightFields,
+        },
+        headers,
+        next,
+      })
 
-    const chunkSize = 4
-    for (let i = 0; i < offsets.length; i += chunkSize) {
-      const slice = offsets.slice(i, i + chunkSize)
-      const results = await Promise.all(
-        slice.map((offset) =>
-          sdk.client
+      const allProducts: HttpTypes.StoreProduct[] = [
+        ...(firstBatch.products || []),
+      ]
+      const totalCount = Math.min(firstBatch.count || allProducts.length, 300)
+
+      if (totalCount > batchSize) {
+        const offsets: number[] = []
+        for (let off = batchSize; off < totalCount; off += batchSize) {
+          offsets.push(off)
+        }
+
+        // Fetch at most 2 extra batches sequentially so we never flood the backend DB pool
+        for (const offset of offsets) {
+          const batch = await sdk.client
             .fetch<{ products: HttpTypes.StoreProduct[] }>(`/store/products`, {
               method: "GET",
               query: {
@@ -192,37 +206,42 @@ export async function fetchProductPoolForListing({
                 limit: batchSize,
                 offset,
                 region_id: region.id,
-                fields:
-                  "*variants.calculated_price,+variants.inventory_quantity,*variants.options,*options,*variants.images,*images,+metadata,+tags,*categories",
+                fields: lightFields,
               },
               headers,
               next,
             })
             .then((r) => r.products || [])
             .catch(() => [])
-        )
-      )
-      for (const batch of results) {
-        allProducts.push(...batch)
+          allProducts.push(...batch)
+        }
       }
+
+      const seen = new Set<string>()
+      const deduped = allProducts.filter((p) => {
+        if (!p?.id || seen.has(p.id)) return false
+        seen.add(p.id)
+        return true
+      })
+
+      if (deduped.length > 0) {
+        fullCatalogPoolCache.set(poolKey, {
+          products: deduped,
+          expiresAt: Date.now() + 300 * 1000,
+        })
+      }
+
+      return deduped
+    } catch (error) {
+      console.error("[fetchProductPoolForListing] Error:", error)
+      return cachedPool?.products || []
+    } finally {
+      inFlightPoolPromises.delete(poolKey)
     }
-  }
+  })()
 
-  const seen = new Set<string>()
-  const deduped = allProducts.filter((p) => {
-    if (!p?.id || seen.has(p.id)) return false
-    seen.add(p.id)
-    return true
-  })
-
-  if (deduped.length > 0) {
-    fullCatalogPoolCache.set(poolKey, {
-      products: deduped,
-      expiresAt: Date.now() + 90 * 1000,
-    })
-  }
-
-  return deduped
+  inFlightPoolPromises.set(poolKey, fetchTask)
+  return fetchTask
 }
 
 export const listProductsWithSort = async ({

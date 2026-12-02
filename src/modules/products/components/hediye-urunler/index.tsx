@@ -16,7 +16,8 @@ export default async function HediyeUrunler({
 
   try {
     const res = await fetch(`${MEDUSA_BACKEND_URL}/store/custom/kampanyalar`, {
-      next: { revalidate: 60 },
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(3000),
       headers: {
         "x-publishable-api-key": process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY || "pk_2c282ff4870aa9a458b774fc276908462c41f9626349330ff535a7bce4852274"
       }

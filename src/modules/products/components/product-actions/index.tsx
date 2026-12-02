@@ -58,7 +58,7 @@ export default function ProductActions({
   const [isBuyingNow, setIsBuyingNow] = useState(false)
   const [isFavorite, setIsFavorite] = useState(false)
   const [viewerCount, setViewerCount] = useState(14)
-  const [activeAccordion, setActiveAccordion] = useState<string | null>("description")
+  const [activeAccordion, setActiveAccordion] = useState<string | null>(null)
   const [scrollingText, setScrollingText] = useState("")
   const [scrollingTextEnabled, setScrollingTextEnabled] = useState(true)
   const [scrollingTextBg, setScrollingTextBg] = useState("#FFD700")
@@ -887,8 +887,9 @@ export default function ProductActions({
         {/* Collapsible Accordion Tabs */}
         <div className="w-full flex flex-col mt-2">
           {/* Description */}
-          <div className="border-t border-gray-200 py-4">
+          <div className="border-t border-gray-200 py-3.5">
             <button
+              type="button"
               onClick={() => toggleAccordion("description")}
               className="w-full flex items-center justify-between text-left focus:outline-none"
             >
@@ -899,14 +900,36 @@ export default function ProductActions({
                 {activeAccordion === "description" ? "-" : "+"}
               </span>
             </button>
-            {activeAccordion === "description" && (
-              <div className="mt-4 transition-all duration-300">
+            {activeAccordion === "description" ? (
+              <div className="mt-3 transition-all duration-300">
                 <div className="text-sm text-gray-600 leading-relaxed font-light">
-                  <p className="font-normal font-sans txt-medium whitespace-pre-line text-[#444] text-[15px]">
+                  <p className="font-normal font-sans txt-medium whitespace-pre-line text-[#444] text-[14px]">
                     {product.description || "Açıklama bulunmuyor."}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => toggleAccordion("description")}
+                  className="mt-2.5 text-xs font-semibold text-gray-900 underline underline-offset-4 hover:text-gray-600 transition-colors"
+                >
+                  Daha Az Göster
+                </button>
               </div>
+            ) : (
+              product.description && (
+                <div className="mt-2">
+                  <p className="text-[13px] text-gray-500 leading-relaxed line-clamp-2">
+                    {product.description}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => toggleAccordion("description")}
+                    className="mt-1.5 text-xs font-semibold text-gray-900 underline underline-offset-4 hover:text-gray-600 transition-colors"
+                  >
+                    Devamını Gör
+                  </button>
+                </div>
+              )
             )}
           </div>
 

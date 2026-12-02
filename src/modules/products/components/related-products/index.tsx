@@ -1,4 +1,4 @@
-import { fetchProductPoolForListing } from "@lib/data/products"
+import { listProducts } from "@lib/data/products"
 import { getRegion } from "@lib/data/regions"
 import { HttpTypes } from "@medusajs/types"
 import CategoryRelatedProducts, {
@@ -21,7 +21,7 @@ function toLightProductCard(
     thumbnail: p.thumbnail,
     images: Array.isArray(p.images)
       ? p.images
-          .slice(0, 4)
+          .slice(0, 3)
           .map((img: any) => ({ id: img.id, url: img.url } as any))
       : [],
     categories: Array.isArray(p.categories)
@@ -29,30 +29,11 @@ function toLightProductCard(
           (c: any) => ({ id: c.id, name: c.name, handle: c.handle } as any)
         )
       : [],
-    options: Array.isArray(p.options)
-      ? p.options.map((o: any) => ({
-          id: o.id,
-          title: o.title,
-          values: Array.isArray(o.values)
-            ? o.values.map((v: any) => ({ id: v.id, value: v.value }))
-            : [],
-        }))
-      : [],
     variants: Array.isArray(p.variants)
-      ? p.variants.map((v: any) => ({
+      ? p.variants.slice(0, 12).map((v: any) => ({
           id: v.id,
           title: v.title,
           sku: v.sku,
-          manage_inventory: v.manage_inventory,
-          allow_backorder: v.allow_backorder,
-          inventory_quantity: v.inventory_quantity,
-          options: Array.isArray(v.options)
-            ? v.options.map((vo: any) => ({
-                id: vo.id,
-                option_id: vo.option_id,
-                value: vo.value,
-              }))
-            : [],
           calculated_price: v.calculated_price
             ? {
                 calculated_amount: v.calculated_price.calculated_amount,
@@ -81,13 +62,50 @@ export default async function RelatedProducts({
     return null
   }
 
-  const catalogPool = await fetchProductPoolForListing({
-    countryCode,
-  }).catch(() => [])
+  const categoryIds = (product.categories || [])
+    .map((c: any) => c?.id)
+    .filter(Boolean) as string[]
 
-  const candidates = catalogPool.filter((p) => p.id !== product.id)
+  const lightFields = "*variants.calculated_price,*images,*categories"
 
-  if (!candidates.length) {
+  // Fast, lightweight queries: same-category items + a small pool of latest items for category tabs
+  const [sameCatRes, latestRes] = await Promise.all([
+    categoryIds.length > 0
+      ? listProducts({
+          countryCode,
+          queryParams: {
+            category_id: categoryIds,
+            limit: 16,
+            is_giftcard: false,
+            fields: lightFields,
+          },
+        })
+          .then(({ response }) => response.products || [])
+          .catch(() => [] as HttpTypes.StoreProduct[])
+      : Promise.resolve([] as HttpTypes.StoreProduct[]),
+    listProducts({
+      countryCode,
+      queryParams: {
+        limit: 24,
+        order: "-created_at",
+        is_giftcard: false,
+        fields: lightFields,
+      },
+    })
+      .then(({ response }) => response.products || [])
+      .catch(() => [] as HttpTypes.StoreProduct[]),
+  ])
+
+  const seen = new Set<string>([product.id])
+  const merged: HttpTypes.StoreProduct[] = []
+
+  for (const item of [...sameCatRes, ...latestRes]) {
+    if (!item?.id || seen.has(item.id)) continue
+    seen.add(item.id)
+    merged.push(item)
+  }
+
+  if (!merged.length) {
     return null
   }
 
@@ -101,23 +119,8 @@ export default async function RelatedProducts({
     | { id: string; name: string; handle: string }
     | undefined
 
-  // Prioritize same-category products first, then other products
-  const sameCategoryProducts = candidates.filter((p) =>
-    (p.categories || []).some(
-      (c: any) => c?.handle && productCategoryHandles.has(c.handle)
-    )
-  )
-  const otherProducts = candidates.filter(
-    (p) =>
-      !(p.categories || []).some(
-        (c: any) => c?.handle && productCategoryHandles.has(c.handle)
-      )
-  )
+  const lightProducts = merged.slice(0, 36).map(toLightProductCard)
 
-  const orderedPool = [...sameCategoryProducts, ...otherProducts].slice(0, 80)
-  const lightProducts = orderedPool.map(toLightProductCard)
-
-  // Build category tabs from the ordered pool
   const tabCountMap = new Map<string, { name: string; count: number }>()
   for (const p of lightProducts) {
     for (const c of (p.categories || []) as any[]) {
@@ -141,7 +144,7 @@ export default async function RelatedProducts({
       if (aPrimary !== bPrimary) return bPrimary - aPrimary
       return b.count - a.count
     })
-    .slice(0, 10)
+    .slice(0, 8)
 
   const tabs: RelatedCategoryTabItem[] = [
     { handle: "tumu", name: "Tüm Öneriler", count: lightProducts.length },

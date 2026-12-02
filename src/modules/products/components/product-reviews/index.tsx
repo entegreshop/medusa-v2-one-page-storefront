@@ -157,7 +157,7 @@ const ProductReviews: React.FC<ProductReviewsProps> = ({ product }) => {
 
       const res = await fetch(
         `${backendUrl}/store/product-reviews?product_id=${encodeURIComponent(product.id || "")}`,
-        { headers }
+        { headers, signal: AbortSignal.timeout(4000) }
       )
       if (res.ok) {
         const data = await res.json()
