@@ -37,12 +37,64 @@ function detectDeviceCategory(): "mobile" | "desktop" {
   return "desktop"
 }
 
-function sendGaRealtimeHeartbeat(urlPath: string) {
+function getSessionAttribution() {
+  try {
+    const key = "_cizgi_session_attr"
+    const existingRaw = sessionStorage.getItem(key)
+    const params = new URLSearchParams(window.location.search || "")
+    const utm_source = params.get("utm_source") || ""
+    const utm_medium = params.get("utm_medium") || ""
+    const utm_campaign = params.get("utm_campaign") || ""
+    const hasClickId =
+      params.has("fbclid") || params.has("gclid") || params.has("ttclid")
+    const ref = document.referrer || ""
+    const isExternalRef =
+      ref && !ref.toLowerCase().includes("cizgibutik.com") && !ref.toLowerCase().includes("localhost")
+
+    if (existingRaw) {
+      const existing = JSON.parse(existingRaw)
+      // Upgrade direct session if a new external referrer or UTM/click ID arrives
+      if (!existing.utm_source && (utm_source || hasClickId)) {
+        const updated = {
+          ...existing,
+          utm_source: utm_source || existing.utm_source || "",
+          utm_medium: utm_medium || existing.utm_medium || "",
+          utm_campaign: utm_campaign || existing.utm_campaign || "",
+          landing_url: window.location.href,
+        }
+        sessionStorage.setItem(key, JSON.stringify(updated))
+        return updated
+      }
+      return existing
+    }
+
+    const attr = {
+      referrer: isExternalRef ? ref : "",
+      utm_source,
+      utm_medium,
+      utm_campaign,
+      landing_url: window.location.href,
+    }
+    sessionStorage.setItem(key, JSON.stringify(attr))
+    return attr
+  } catch {
+    return {
+      referrer: "",
+      utm_source: "",
+      utm_medium: "",
+      utm_campaign: "",
+      landing_url: "",
+    }
+  }
+}
+
+export function sendGaRealtimeHeartbeat(urlPath: string, eventName = "pageview") {
   try {
     const backendUrl =
       process.env.NEXT_PUBLIC_MEDUSA_BACKEND_URL || "https://api.cizgibutik.com"
     const publishableKey =
       process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY || ""
+    const attr = getSessionAttribution()
 
     fetch(`${backendUrl}/store/pixel-settings`, {
       method: "POST",
@@ -54,6 +106,12 @@ function sendGaRealtimeHeartbeat(urlPath: string) {
         client_id: getOrCreateGaClientId(),
         device: detectDeviceCategory(),
         path: urlPath,
+        event: eventName,
+        referrer: attr.referrer,
+        utm_source: attr.utm_source,
+        utm_medium: attr.utm_medium,
+        utm_campaign: attr.utm_campaign,
+        landing_url: attr.landing_url,
       }),
       keepalive: true,
     }).catch(() => {})

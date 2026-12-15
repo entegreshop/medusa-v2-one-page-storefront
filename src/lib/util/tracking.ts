@@ -167,6 +167,56 @@ export const trackEvent = (
         break;
     }
   }
+
+  // 4. First-party live funnel tracking for CizgiButik Admin Dashboard
+  if (
+    typeof window !== "undefined" &&
+    ["add_to_cart", "view_cart", "begin_checkout", "add_payment_info", "purchase"].includes(
+      eventCategory
+    )
+  ) {
+    try {
+      const backendUrl =
+        process.env.NEXT_PUBLIC_MEDUSA_BACKEND_URL || "https://api.cizgibutik.com";
+      const publishableKey =
+        process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY || "";
+      const gaMatch = document.cookie.match(/(?:^|;\s*)_ga=([^;]+)/);
+      const clientId =
+        (gaMatch && gaMatch[1] ? decodeURIComponent(gaMatch[1]) : "") ||
+        localStorage.getItem("_bkm_ga_cid") ||
+        "";
+      if (clientId) {
+        const isMobile =
+          /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
+          window.innerWidth < 768;
+        let attr: any = {};
+        try {
+          attr = JSON.parse(sessionStorage.getItem("_cizgi_session_attr") || "{}");
+        } catch {}
+        fetch(`${backendUrl}/store/pixel-settings`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(publishableKey ? { "x-publishable-api-key": publishableKey } : {}),
+          },
+          body: JSON.stringify({
+            client_id: clientId,
+            device: isMobile ? "mobile" : "desktop",
+            path: window.location.pathname || "/",
+            event: eventCategory,
+            referrer: attr.referrer || "",
+            utm_source: attr.utm_source || "",
+            utm_medium: attr.utm_medium || "",
+            utm_campaign: attr.utm_campaign || "",
+            landing_url: attr.landing_url || "",
+          }),
+          keepalive: true,
+        }).catch(() => {});
+      }
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export const trackViewCart = (data: any) => trackEvent("view_cart", { value: data.total, currency: data.currency, content_ids: data.items?.map((i:any) => i.id) || [] });
