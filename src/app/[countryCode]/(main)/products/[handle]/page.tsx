@@ -243,6 +243,13 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     notFound()
   }
 
+  const meta = (product.metadata || {}) as Record<string, any>
+  const customSeoTitle = String(meta.seo_title || meta.seoTitle || "")
+    .replace(/\|\s*Medusa\s*Store/gi, "| Çizgi Butik")
+    .trim()
+  const customSeoDesc = String(meta.seo_description || meta.seoDescription || "").trim()
+  const customSeoKeywordsRaw = String(meta.seo_keywords || meta.seoKeywords || "").trim()
+
   const cleanDescription = (product.description || "")
     .replace(/<[^>]*>?/gm, " ")
     .replace(/src="[^"]*"/gi, "")
@@ -250,15 +257,18 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     .trim()
     .slice(0, 155)
 
-  const metaDescription = cleanDescription
-    ? `${cleanDescription} - Çizgi Butik'te en uygun fiyat, kapıda ödeme ve hızlı kargo avantajıyla hemen keşfedin!`
+  const metaDescription = customSeoDesc
+    ? customSeoDesc.slice(0, 160)
+    : cleanDescription
+    ? `${cleanDescription} - Çizgi Butik'te en uygun fiyat, kapıda ödeme ve hızlı kargo avantajıyla hemen keşfedin!`.slice(0, 160)
     : `${product.title} en uygun fiyat, kapıda ödeme ve hızlı kargo avantajıyla Çizgi Butik'te. Yeni sezon kadın giyim kombinlerini hemen sipariş verin.`
 
   const categoryName =
     (product as any).categories?.[0]?.name ||
     (product as any).collection?.title ||
     "Kadın Giyim"
-  const pageTitle = `${product.title} - Fiyatı, Modelleri ve Yorumları | Çizgi Butik`
+  const pageTitle =
+    customSeoTitle || `${product.title} | Çizgi Butik`
   const canonicalUrl = `https://cizgibutik.com/${countryCode}/products/${handle}`
 
   const imageUrl =
@@ -266,23 +276,29 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     product.images?.[0]?.url ||
     "https://cizgibutik.com/cizgi-logo.png"
 
-  return {
-    title: pageTitle,
-    description: metaDescription,
-    keywords: [
+  const customKeywordsArr = customSeoKeywordsRaw
+    ? customSeoKeywordsRaw.split(",").map((k) => k.trim()).filter(Boolean)
+    : []
+
+  const keywordsList = Array.from(
+    new Set([
+      ...customKeywordsArr,
       product.title,
       `${product.title} fiyatı`,
       `${product.title} modelleri`,
-      `${product.title} satın al`,
+      categoryName,
+      "çizgi butik",
       "kadın giyim",
       "yeni sezon",
-      "butik giyim",
-      "online butik",
       "kapıda ödeme",
       "hızlı kargo",
-      "çizgi butik",
-      categoryName,
-    ].filter(Boolean) as string[],
+    ].filter(Boolean))
+  ) as string[]
+
+  return {
+    title: { absolute: pageTitle },
+    description: metaDescription,
+    keywords: keywordsList,
     alternates: {
       canonical: canonicalUrl,
       languages: {
@@ -291,7 +307,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
       },
     },
     openGraph: {
-      title: `${product.title} | Çizgi Butik`,
+      title: pageTitle,
       description: metaDescription,
       url: canonicalUrl,
       siteName: "Çizgi Butik",
@@ -308,7 +324,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     },
     twitter: {
       card: "summary_large_image",
-      title: `${product.title} | Çizgi Butik`,
+      title: pageTitle,
       description: metaDescription,
       images: [imageUrl],
     },
